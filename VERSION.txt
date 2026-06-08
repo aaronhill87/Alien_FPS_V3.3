@@ -1,0 +1,3 @@
+Alien FPS
+Version: 3.3
+Single-file GitHub Pages build with embedded CSS and JS.

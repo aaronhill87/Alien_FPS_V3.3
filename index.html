@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Alien FPS v3.3</title>
+<style>
+html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;background:#05070a;font-family:Arial,Helvetica,sans-serif;touch-action:none}
+#game{position:fixed;inset:0;background:#05070a}
+canvas{position:absolute;inset:0;width:100vw;height:100vh;display:block;background:#05070a}
+#hud{position:absolute;top:12px;left:12px;z-index:4;display:flex;gap:8px;flex-wrap:wrap;color:#e9f6ff;font-weight:800;text-shadow:0 2px 6px #000;pointer-events:none}
+#hud div{background:rgba(0,0,0,.5);border:1px solid rgba(135,209,255,.3);padding:7px 10px;border-radius:8px}
+#msg{position:absolute;top:18%;left:50%;transform:translateX(-50%);z-index:5;color:white;font-weight:900;font-size:20px;text-shadow:0 2px 8px #000;opacity:0;transition:.2s;pointer-events:none}
+#overlay{position:absolute;inset:0;z-index:10;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;padding:24px;color:#edf7ff;background:radial-gradient(circle at 50% 35%,rgba(48,117,153,.45),transparent 35%),linear-gradient(180deg,rgba(5,8,12,.96),rgba(1,2,4,.98))}
+#overlay h1{font-size:clamp(34px,7vw,76px);margin:0 0 12px;letter-spacing:2px}
+#overlay p{max-width:850px;line-height:1.35}
+button{border:0;border-radius:12px;padding:12px 18px;font-weight:900;background:#e6f7ff;color:#061018}
+#mobile{position:absolute;inset:auto 0 0 0;height:165px;z-index:6;display:none;pointer-events:none}
+#pad{position:absolute;left:24px;bottom:24px;width:118px;height:118px;border-radius:50%;background:rgba(255,255,255,.09);border:2px solid rgba(255,255,255,.25);display:grid;place-items:center;color:rgba(255,255,255,.7);font-weight:900;pointer-events:auto}
+#fire,#reload{position:absolute;border-radius:50%;pointer-events:auto}
+#fire{right:25px;bottom:38px;width:94px;height:94px}
+#reload{right:132px;bottom:58px;width:58px;height:58px}
+@media(pointer:coarse){#mobile{display:block}}
+</style>
+</head>
+<body>
+<div id="game">
+<canvas id="c"></canvas>
+<div id="hud">
+<div>HEALTH <span id="hp">100</span></div>
+<div>AMMO <span id="am">12</span>/<span id="rs">36</span></div>
+<div>WEAPON <span id="wp">Rifle</span></div>
+<div>SCORE <span id="sc">0</span></div>
+</div>
+<div id="msg"></div>
+<div id="mobile"><div id="pad">MOVE</div><button id="fire">FIRE</button><button id="reload">R</button></div>
+<div id="overlay">
+<h1>ALIEN FPS v3.3</h1>
+<p>Single-file GitHub Pages build. No external CSS or JS needed.</p>
+<p><b>Desktop:</b> WASD move, mouse look, click fire, R reload, Shift sprint.</p>
+<p><b>Mobile/iPad:</b> drag left pad to move, drag screen to look, FIRE shoots, R reloads.</p>
+<button id="start">START MISSION</button>
+</div>
+</div>
+<script>
+(()=>{const canvas=document.getElementById("c"),ctx=canvas.getContext("2d"),hp=document.getElementById("hp"),am=document.getElementById("am"),rs=document.getElementById("rs"),wp=document.getElementById("wp"),sc=document.getElementById("sc"),msg=document.getElementById("msg"),overlay=document.getElementById("overlay"),start=document.getElementById("start"),fireB=document.getElementById("fire"),reloadB=document.getElementById("reload"),pad=document.getElementById("pad");let W,H;function resize(){W=canvas.width=innerWidth;H=canvas.height=innerHeight}addEventListener("resize",resize);resize();
+const TILE=64,MW=24,MH=18,map=["111111111111111111111111","100000000000000000000001","100011110000000111100001","100010000000000100000001","100010000111000100011101","100000000101000000010001","101111000101000111010001","100001000000000001000001","100001000111110001000001","100000000100010000000001","100111100100010011110001","100100000000000000010001","100100011110001111010001","100000010000000001000001","101110010001110001011101","100000000000000000000001","100000000000000000000001","111111111111111111111111"].map(r=>[...r].map(Number));
+const p={x:2.5*TILE,y:2.5*TILE,a:0,pitch:0,h:100,ammo:12,res:36,mag:12,score:0,weapon:"Rifle",damage:35,delay:250,last:0,r:16};let keys={},aliens=[],crates=[],run=false,last=performance.now(),move={x:0,y:0},lookId=null,lastLook=null;
+function blocked(x,y,r=14){for(const[px,py]of[[x-r,y-r],[x+r,y-r],[x-r,y+r],[x+r,y+r]]){let tx=Math.floor(px/TILE),ty=Math.floor(py/TILE);if(ty<0||ty>=MH||tx<0||tx>=MW||map[ty][tx])return true}return false}
+function moveEnt(e,dx,dy,r){if(!blocked(e.x+dx,e.y,r))e.x+=dx;if(!blocked(e.x,e.y+dy,r))e.y+=dy}
+function spawn(){aliens=[];for(const[x,y]of[[20,2],[21,15],[17,12],[4,15],[13,5],[19,8],[8,11],[14,15]])aliens.push({x:(x+.5)*TILE,y:(y+.5)*TILE,h:100,s:48+Math.random()*18,r:18,cool:0});crates=[];for(const[t,x,y]of[["ammo",6,2],["health",10,2],["upgrade",16,3],["ammo",21,9],["health",3,13],["ammo",12,15],["upgrade",19,15]])crates.push({t,x:(x+.5)*TILE,y:(y+.5)*TILE,used:false})}
+function flash(t){msg.textContent=t;msg.style.opacity=1;clearTimeout(flash.t);flash.t=setTimeout(()=>msg.style.opacity=0,1100)}
+function reload(){if(p.ammo>=p.mag||p.res<=0){flash(p.res<=0?"NO RESERVE AMMO":"MAG FULL");return}let n=Math.min(p.mag-p.ammo,p.res);p.ammo+=n;p.res-=n;flash("RELOADED")}
+function los(x1,y1,x2,y2){let st=Math.ceil(Math.hypot(x2-x1,y2-y1)/12);for(let i=1;i<st;i++){let t=i/st,x=x1+(x2-x1)*t,y=y1+(y2-y1)*t;if(map[Math.floor(y/TILE)]?.[Math.floor(x/TILE)])return false}return true}
+function fire(){let now=performance.now();if(now-p.last<p.delay)return;p.last=now;if(p.ammo<=0){flash("EMPTY - RELOAD OR FIND AMMO");return}p.ammo--;let best=null,bd=1e9;for(const a of aliens){if(a.h<=0)continue;let dx=a.x-p.x,dy=a.y-p.y,d=Math.hypot(dx,dy),ang=Math.atan2(dy,dx),diff=Math.atan2(Math.sin(ang-p.a),Math.cos(ang-p.a));if(Math.abs(diff)<.09&&d<bd&&los(p.x,p.y,a.x,a.y)){best=a;bd=d}}if(best){best.h-=p.damage;if(best.h<=0){p.score+=100;flash("ALIEN DOWN")}}}
+function update(dt){let f=0,s=0,spd=155*(keys.Shift?1.55:1);if(keys.KeyW||keys.ArrowUp)f++;if(keys.KeyS||keys.ArrowDown)f--;if(keys.KeyD||keys.ArrowRight)s++;if(keys.KeyA||keys.ArrowLeft)s--;f+=-move.y;s+=move.x;let l=Math.hypot(f,s)||1;f/=l;s/=l;let dx=(Math.cos(p.a)*f+Math.cos(p.a+Math.PI/2)*s)*spd*dt,dy=(Math.sin(p.a)*f+Math.sin(p.a+Math.PI/2)*s)*spd*dt;moveEnt(p,dx,dy,p.r);
+for(const a of aliens){if(a.h<=0)continue;let dxp=p.x-a.x,dyp=p.y-a.y,d=Math.hypot(dxp,dyp);if(d>42){let vx=dxp/d,vy=dyp/d,st=a.s*dt;if(!blocked(a.x+vx*st,a.y+vy*st,a.r))moveEnt(a,vx*st,vy*st,a.r);else{let sx=-vy,sy=vx;if(!blocked(a.x+sx*st,a.y+sy*st,a.r))moveEnt(a,sx*st,sy*st,a.r);else moveEnt(a,vy*st,-vx*st,a.r)}}else{a.cool-=dt;if(a.cool<=0){p.h=Math.max(0,p.h-8);a.cool=.75;if(p.h<=0)flash("MISSION FAILED - REFRESH")}}}
+for(const c of crates){if(c.used)continue;if(Math.hypot(c.x-p.x,c.y-p.y)<34){c.used=true;if(c.t==="ammo"){p.res+=24;flash("AMMO +24")}else if(c.t==="health"){p.h=Math.min(100,p.h+35);flash("HEALTH +35")}else{p.weapon="Pulse Rifle";p.damage=55;p.mag=18;p.delay=160;p.ammo=Math.min(p.mag,p.ammo+6);flash("WEAPON UPGRADED")}}}hud()}
+function hud(){hp.textContent=Math.round(p.h);am.textContent=p.ammo;rs.textContent=p.res;wp.textContent=p.weapon;sc.textContent=p.score}
+function ray(ang){let d=0;while(d<1500){let x=p.x+Math.cos(ang)*d,y=p.y+Math.sin(ang)*d;if(map[Math.floor(y/TILE)]?.[Math.floor(x/TILE)])return d;d+=5}return 1500}
+function drawSprite(o,type){if(!los(p.x,p.y,o.x,o.y))return;let dx=o.x-p.x,dy=o.y-p.y,d=Math.hypot(dx,dy),ang=Math.atan2(dy,dx),rel=Math.atan2(Math.sin(ang-p.a),Math.cos(ang-p.a)),fov=Math.PI/3;if(Math.abs(rel)>fov*.62)return;let sx=W/2+(rel/(fov/2))*(W/2),size=Math.min(240,(TILE*H)/d),y=H*.52+p.pitch;
+if(type==="alien"){let h=size*1.45,w=size*.72,yy=y-h/2+size*.18,g=ctx.createLinearGradient(sx-w/2,yy,sx+w/2,yy+h);g.addColorStop(0,"#7fd39a");g.addColorStop(.5,"#244f37");g.addColorStop(1,"#07140c");ctx.fillStyle="rgba(0,0,0,.35)";ctx.beginPath();ctx.ellipse(sx,yy+h*.95,w*.55,h*.1,0,0,7);ctx.fill();ctx.fillStyle=g;ctx.fillRect(sx-w/2,yy+h*.18,w,h*.68);ctx.fillStyle="#9ff0ae";ctx.beginPath();ctx.ellipse(sx,yy+h*.16,w*.42,h*.18,0,0,7);ctx.fill();ctx.fillStyle="#050505";ctx.beginPath();ctx.ellipse(sx-w*.14,yy+h*.15,w*.08,h*.04,0,0,7);ctx.ellipse(sx+w*.14,yy+h*.15,w*.08,h*.04,0,0,7);ctx.fill()}else{let z=Math.max(22,size*.38),yy=H*.55+p.pitch;ctx.fillStyle=o.t==="health"?"#e8f8ff":o.t==="upgrade"?"#ffe7a1":"#b9d7ff";ctx.fillRect(sx-z/2,yy-z/2,z,z);ctx.strokeStyle="#111";ctx.lineWidth=3;ctx.strokeRect(sx-z/2,yy-z/2,z,z);ctx.fillStyle="#111";ctx.font=`${Math.max(10,z*.35)}px Arial`;ctx.textAlign="center";ctx.fillText(o.t[0].toUpperCase(),sx,yy+z*.12)}}
+function draw(){ctx.clearRect(0,0,W,H);let hor=H*.5+p.pitch,sky=ctx.createLinearGradient(0,0,0,hor);sky.addColorStop(0,"#07111d");sky.addColorStop(1,"#18202a");ctx.fillStyle=sky;ctx.fillRect(0,0,W,hor);let fl=ctx.createLinearGradient(0,hor,0,H);fl.addColorStop(0,"#2d2922");fl.addColorStop(1,"#0c0d0e");ctx.fillStyle=fl;ctx.fillRect(0,hor,W,H-hor);let rays=Math.floor(W/3),fov=Math.PI/3;for(let i=0;i<rays;i++){let a=p.a-fov/2+i/rays*fov,d=ray(a)*Math.cos(a-p.a),wh=Math.min(H,(TILE*H)/Math.max(1,d)),sh=Math.max(45,190-d*.08);ctx.fillStyle=`rgb(${sh*.55},${sh*.62},${sh*.66})`;ctx.fillRect(i*3,hor-wh/2,3.5,wh)}let spr=[];for(const c of crates)if(!c.used)spr.push({o:c,t:"crate",d:Math.hypot(c.x-p.x,c.y-p.y)});for(const a of aliens)if(a.h>0)spr.push({o:a,t:"alien",d:Math.hypot(a.x-p.x,a.y-p.y)});spr.sort((a,b)=>b.d-a.d);for(const s of spr)drawSprite(s.o,s.t);drawGun();cross();mini()}
+function drawGun(){let x=W*.62,y=H*.77;ctx.save();ctx.translate(x,y);ctx.rotate(-.06);ctx.fillStyle="#101820";ctx.fillRect(-30,35,190,42);ctx.fillStyle="#293743";ctx.fillRect(10,0,230,48);ctx.fillStyle="#111";ctx.fillRect(205,10,85,18);ctx.fillStyle="#5c6870";ctx.fillRect(50,-16,80,20);ctx.fillStyle="#18242d";ctx.fillRect(62,46,45,68);ctx.restore()}
+function cross(){ctx.strokeStyle="rgba(255,255,255,.85)";ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(W/2-13,H/2);ctx.lineTo(W/2-4,H/2);ctx.moveTo(W/2+4,H/2);ctx.lineTo(W/2+13,H/2);ctx.moveTo(W/2,H/2-13);ctx.lineTo(W/2,H/2-4);ctx.moveTo(W/2,H/2+4);ctx.lineTo(W/2,H/2+13);ctx.stroke()}
+function mini(){let sca=5,ox=W-MW*sca-14,oy=14;ctx.fillStyle="rgba(0,0,0,.45)";ctx.fillRect(ox-6,oy-6,MW*sca+12,MH*sca+12);for(let y=0;y<MH;y++)for(let x=0;x<MW;x++){ctx.fillStyle=map[y][x]?"#9aa5ad":"#1c2a31";ctx.fillRect(ox+x*sca,oy+y*sca,sca-1,sca-1)}ctx.fillStyle="#fff";ctx.beginPath();ctx.arc(ox+p.x/TILE*sca,oy+p.y/TILE*sca,3,0,7);ctx.fill();ctx.fillStyle="#7dff9a";for(const a of aliens)if(a.h>0)ctx.fillRect(ox+a.x/TILE*sca-1,oy+a.y/TILE*sca-1,2,2)}
+function loop(n){let dt=Math.min(.05,(n-last)/1000);last=n;if(run)update(dt);draw();requestAnimationFrame(loop)}
+addEventListener("keydown",e=>{keys[e.code]=true;if(e.code==="KeyR")reload()});addEventListener("keyup",e=>keys[e.code]=false);canvas.addEventListener("click",()=>{if(run){fire();canvas.requestPointerLock?.()}});document.addEventListener("mousemove",e=>{if(run&&document.pointerLockElement===canvas){p.a+=e.movementX*.0025;p.pitch=Math.max(-H*.25,Math.min(H*.25,p.pitch+e.movementY*.45))}});
+start.onclick=()=>{run=true;overlay.style.display="none";spawn();hud();if(matchMedia("(pointer:fine)").matches)canvas.requestPointerLock?.()};fireB.ontouchstart=e=>{e.preventDefault();fire()};reloadB.ontouchstart=e=>{e.preventDefault();reload()};
+pad.addEventListener("touchmove",e=>{e.preventDefault();let t=e.touches[0],r=pad.getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height/2;move.x=Math.max(-1,Math.min(1,(t.clientX-cx)/(r.width/2)));move.y=Math.max(-1,Math.min(1,(t.clientY-cy)/(r.height/2)))},{passive:false});pad.ontouchend=()=>{move.x=0;move.y=0};
+canvas.addEventListener("touchstart",e=>{for(const t of e.changedTouches)if(t.clientX>W*.35){lookId=t.identifier;lastLook={x:t.clientX,y:t.clientY}}},{passive:false});canvas.addEventListener("touchmove",e=>{if(!run||lookId===null)return;for(const t of e.changedTouches)if(t.identifier===lookId){e.preventDefault();let dx=t.clientX-lastLook.x,dy=t.clientY-lastLook.y;p.a+=dx*.006;p.pitch=Math.max(-H*.25,Math.min(H*.25,p.pitch+dy*.85));lastLook={x:t.clientX,y:t.clientY}}},{passive:false});canvas.addEventListener("touchend",e=>{for(const t of e.changedTouches)if(t.identifier===lookId){lookId=null;lastLook=null}});
+spawn();hud();requestAnimationFrame(loop)})();
+</script>
+</body>
+</html>
